@@ -19,12 +19,13 @@
   const money = n => n>0?new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n):'Harga belum ditentukan';
   const uid = () => Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
   let state=seed(), db, page='', search='', filter='Semua', sort='baru', selectedImage=0, editing=null, draftImages=[], timer;
+  let backend=false, shippingRates=[];
   let saveQueue=Promise.resolve();
   function notify(msg){$('toast').textContent=msg;$('toast').classList.add('visible');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('visible'),2600);}
   function openDb(){
     return new Promise((resolve,reject)=>{
       if(!window.indexedDB){reject(new Error('Storage unavailable'));return;}
-      const req=indexedDB.open('zathi-market',1);
+      const req=indexedDB.open('zathi-supabase-ui',1);
       req.onupgradeneeded=()=>req.result.createObjectStore('data');
       req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
     });
@@ -46,7 +47,13 @@
     return saveQueue;
   }
   const find = id => state.products.find(p=>p.id===id);
-  const cartItems = () => Object.entries(state.cart).map(([id,qty])=>({p:find(id),qty})).filter(x=>x.p&&x.qty>0);
+  const cartItems = () => Object.entries(state.cart).map(([key,qty])=>{
+    if(key.startsWith('v:')){
+      const id=key.slice(2), p=state.products.find(x=>x.variants?.some(v=>v.id===id));
+      return {p,qty,key,variant:p?.variants.find(v=>v.id===id)};
+    }
+    return {p:find(key),qty,key};
+  }).filter(x=>x.p&&x.qty>0);
   const total = () => cartItems().reduce((sum,x)=>sum+x.p.price*x.qty,0);
   const isAdmin = () => state.profile?.role==='admin';
   const myOrders = () => state.profile?state.orders.filter(o=>o.owner===state.profile.key):[];
@@ -55,12 +62,39 @@
   const heart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9c0 4-5 8-8 11-3-3-8-7-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3Z"/></svg>';
   function card(p){
     const main=p.images[0]||zp(5903), alt=p.images[1];
-    return '<article class="card"><div class="card-photo"><a href="#/produk/'+esc(p.id)+'"><img src="'+esc(main)+'" alt="'+esc(p.name)+'" loading="lazy" width="750" height="1000">'+(alt?'<img class="alt" src="'+esc(alt)+'" alt="" loading="lazy" width="750" height="1000">':'')+'</a><button class="heart" data-favorite="'+esc(p.id)+'" aria-label="Favorit '+esc(p.name)+'" aria-pressed="'+state.favorites.includes(p.id)+'">'+heart+'</button></div><div class="card-info"><p class="tag">'+esc(p.category)+(p.example?' · Produk contoh':'')+'</p><a href="#/produk/'+esc(p.id)+'"><h3>'+esc(p.name)+'</h3></a><p>'+money(p.price)+'</p></div></article>';
+    const colors=[...new Set((p.variants||[]).map(v=>v.color).filter(Boolean))];
+    return '<article class="card"><div class="card-photo"><a href="#/produk/'+esc(p.id)+'"><img src="'+esc(main)+'" alt="'+esc(p.name)+'" loading="lazy">'+(alt?'<img class="alt" src="'+esc(alt)+'" alt="" loading="lazy">':'')+'</a><button class="heart" data-favorite="'+esc(p.id)+'" aria-label="Favorit '+esc(p.name)+'" aria-pressed="'+state.favorites.includes(p.id)+'">'+heart+'</button></div><div class="card-info"><a href="#/produk/'+esc(p.id)+'"><h3>'+esc(p.name)+'</h3></a><p>'+money(p.price)+'</p><p class="tag">'+esc(colors.join(' / ')||p.category)+(p.example?' · Demo':'')+'</p></div></article>';
   }
   function grid(list){return list.length?'<div class="grid">'+list.map(card).join('')+'</div>':'<p class="empty">Belum ada produk yang sesuai.</p>';}
-  function heading(title,desc=''){return '<div class="page-title"><h2>'+title+'</h2>'+(desc?'<p>'+desc+'</p>':'')+'</div>';}
+  function heading(title,desc=''){
+    const labels={akun:'Your account',order:'Your orders',admin:'Zathi studio',favorit:'Your collection',keranjang:'Your selection',checkout:'Order details',koleksi:'The edit',tentang:'Our story',kontak:'Customer care'};
+    return '<div class="page-title"><p class="overline">'+(labels[page]||'Zathi')+'</p><h2>'+title+'</h2>'+(desc?'<p class="page-description">'+desc+'</p>':'')+'</div>';
+  }
+  const editorialImage = name => 'assets/figma/' + name + '.png';
+  const editorial = {
+    hero:'6e0b5c4cbcf21cfb', tailoring:'a6d05098f077b8c8',
+    everyday:'1303d34b89ab198a', story:'2d840e4c764fa98d'
+  };
+  function editorialCard(key,title,subtitle,category){
+    return '<a class="collection-card" href="#/toko" data-collection="' + esc(category) + '"><div class="collection-photo"><img src="' + editorialImage(editorial[key]) + '" alt="" loading="lazy"></div><div class="collection-caption"><div><h3>' + title + '</h3><p>' + subtitle + '</p></div><span aria-hidden="true">↗</span></div></a>';
+  }
+  function collections(){
+    return '<section class="hero collection-hero"><div class="hero-image"><img src="'+editorialImage(editorial.hero)+'" alt="Editorial Zathi"></div><div class="hero-copy"><p class="overline">Collections / 01</p><h1>The art of<br>getting dressed.</h1><p>Explore the Zathi edit.</p>'+btn('Explore the edit','toko',true)+'</div></section><section class="section editorial-section"><div class="section-head"><h2>Stories in form</h2></div><div class="collection-grid">'+editorialCard('tailoring','The Soft Tailoring Edit','Structured pieces','Outer')+editorialCard('everyday','The Everyday Uniform','Relaxed essentials','Semua')+'</div></section>';
+  }
+  function story(){
+    return '<section class="about-intro"><p class="overline">Our story</p><h1>A quieter kind<br>of statement.</h1><p>Clothes that leave space for the person wearing them.</p></section><section class="story-panel"><img src="'+editorialImage(editorial.story)+'" alt="Editorial Zathi" loading="lazy"><div class="story-copy"><p class="overline">The Zathi philosophy</p><h2>Considered in every detail. Designed to be lived in.</h2><p>ZATHI is a study in the essential.</p>'+btn('Explore collections','koleksi',true)+'</div></section><section class="section editorial-section values">'+['Our philosophy','Our mission','Our vision'].map((v,i)=>'<div><p class="overline">0'+(i+1)+'</p><h3>'+v+'</h3><p>'+['Thoughtful details and enduring pieces.','Make everyday dressing feel effortless.','A wardrobe built with intention.'][i]+'</p></div>').join('')+'</section>';
+  }
+  function contact(){
+    return '<section class="section editorial-section">' + heading('Contact','Need help with your Zathi order?') + '<div class="box stack"><p>Check your order history or account for your purchase details.</p>' + btn('View orders','order',true) + '</div></section>';
+  }
   function home(){
-    return '<section class="hero"><div class="hero-copy"><div class="eyebrow">Koleksi Ramadhan 2027</div><h1>Ramadhan<br>Edit</h1><p>Siluet hitam dan detail bertekstur dalam koleksi Ramadhan Zathi.</p>'+btn('Belanja koleksi','toko',true)+'</div><div class="hero-image"><img src="'+zp(5897)+'" alt="Editorial koleksi Ramadhan Zathi" fetchpriority="high" width="1400" height="1050"><div class="hero-caption"><span>Zathi</span><span>Ramadhan Collection</span></div></div></section><section class="section"><div class="section-head"><h2>Koleksi pilihan</h2>'+btn('Lihat semua di toko','toko')+'</div>'+grid(state.products.slice(0,4))+'</section><section class="section editorial"><img src="'+zp(5953)+'" alt="Detail tekstur koleksi Zathi" loading="lazy" width="1050" height="1400"><div><div class="eyebrow">Editorial Zathi</div><h2>Detail dalam<br>setiap tekstur.</h2><p>Kenali garis dan tekstur koleksi Ramadhan.</p>'+btn('Lihat koleksi','toko')+'</div></section>';
+    const products=state.products;
+    return '<section class="hero"><div class="hero-image"><img src="' + editorialImage(editorial.hero) + '" alt="Editorial fashion Zathi" fetchpriority="high"></div><div class="hero-copy"><p class="overline">THE NEW COLLECTION  /  01</p><h1>Define your<br>own style.</h1><p>Quiet confidence. Pieces made to be lived in, loved, and worn your way.</p>' + btn('Shop now','toko',true) + '</div></section>' +
+      '<section class="section editorial-section"><div class="section-head"><h2>A study in ease</h2><a class="text-link" href="#/koleksi">Explore collections ↗</a></div><div class="collection-grid">' + editorialCard('tailoring','The Soft Tailoring Edit','Structured pieces','Outer') + editorialCard('everyday','The Everyday Uniform','Relaxed essentials','Semua') + '</div></section>' +
+      '<section class="section editorial-section"><div class="section-head"><h2>New arrivals</h2><a class="text-link" href="#/toko">View all ↗</a></div>' + grid(products.slice(0,4)) + '</section>' +
+      '<section class="story-panel"><img src="' + editorialImage(editorial.story) + '" alt="Editorial Zathi" loading="lazy"><div class="story-copy"><p class="overline">The Zathi approach</p><h2>Less, but better.</h2><p>A wardrobe with intention. We create enduring pieces with thoughtful details, beautiful materials, and an effortless point of view.</p>' + '<a class="text-link" href="#/tentang">Our story ↗</a>' + '</div></section>' +
+      '<section class="section editorial-section"><div class="section-head"><h2>Best sellers</h2><a class="text-link" href="#/toko">View all ↗</a></div>' + grid(products.slice(3,7)) + '</section>' +
+      '<section class="newsletter"><p class="overline">Stay in the know</p><h2>Join the Zathi edit</h2><p>Discover new collections and stories from Zathi.</p><form id="newsletterForm"><label class="sr-only" for="newsletterEmail">Email</label><input id="newsletterEmail" type="email" required placeholder="Your email address"><button class="btn primary" type="submit">Subscribe</button></form><p id="newsletterStatus" role="status"></p></section>';
   }
   function categories(){return ['Semua',...new Set(state.products.map(p=>p.category))];}
   function filtered(){
@@ -71,22 +105,31 @@
     return list;
   }
   function shop(){
-    return '<section class="section">'+heading('Toko Zathi','Katalog busana dan aksesori.')+'<div class="toolbar"><input id="shopSearch" type="search" placeholder="Cari produk" aria-label="Cari produk" value="'+esc(search)+'"><select id="categoryFilter" aria-label="Kategori">'+categories().map(c=>'<option '+(c===filter?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select><select id="sortFilter" aria-label="Urutkan"><option value="baru">Terbaru</option><option value="murah">Harga terendah</option><option value="mahal">Harga tertinggi</option><option value="nama">Nama A sampai Z</option></select></div><div id="shopGrid">'+grid(filtered())+'</div></section>';
+    return '<section class="section">'+'<div class="page-title shop-title"><p class="overline">The Zathi wardrobe</p><h2>Shop all</h2><p>Thoughtful pieces for the way you live.</p></div>'+'<div class="toolbar"><input id="shopSearch" type="search" placeholder="Cari produk" aria-label="Cari produk" value="'+esc(search)+'"><select id="categoryFilter" aria-label="Kategori">'+categories().map(c=>'<option '+(c===filter?'selected':'')+'>'+esc(c)+'</option>').join('')+'</select><select id="sortFilter" aria-label="Urutkan"><option value="baru">Terbaru</option><option value="murah">Harga terendah</option><option value="mahal">Harga tertinggi</option><option value="nama">Nama A sampai Z</option></select></div><div id="shopGrid">'+grid(filtered())+'</div></section>';
   }
   function detail(id){
     const p=find(id);if(!p)return missing();
     selectedImage=0;
+    if(backend){
+      return '<section class="section"><div class="eyebrow">Toko / '+esc(p.category)+'</div><div class="detail-layout"><div><img id="detailImage" class="detail-main" src="'+esc(p.images[0])+'" alt="'+esc(p.name)+'"><div class="thumbs">'+p.images.map((src,i)=>'<button data-image-index="'+i+'" data-product="'+esc(id)+'" aria-label="Foto '+(i+1)+'" aria-pressed="'+(i===0)+'"><img src="'+esc(src)+'" alt=""></button>').join('')+'</div></div><div class="detail-copy"><p class="tag">'+esc(p.category)+(p.example?' · Data demo':'')+'</p><h2>'+esc(p.name)+'</h2><p>'+money(p.price)+'</p><p class="muted">'+esc(p.description)+'</p><label for="variantSelect">Ukuran dan warna</label><select id="variantSelect">'+p.variants.map(v=>'<option value="'+esc(v.id)+'" '+(v.stock<=0?'disabled':'')+'>'+esc(v.size)+' / '+esc(v.color)+' · Stok '+v.stock+'</option>').join('')+'</select><div class="row"><button class="btn primary" data-add="'+esc(id)+'" '+(p.stock<=0||p.price<=0?'disabled':'')+'>Tambah ke keranjang</button><button class="btn" data-favorite="'+esc(id)+'">'+(state.favorites.includes(id)?'Hapus favorit':'Simpan favorit')+'</button></div></div></div></section>';
+    }
     return '<section class="section"><div class="eyebrow">Toko / '+esc(p.category)+'</div><div class="detail-layout"><div><img id="detailImage" class="detail-main" src="'+esc(p.images[0])+'" alt="'+esc(p.name)+'" width="750" height="1000"><div class="thumbs">'+p.images.map((src,i)=>'<button data-image-index="'+i+'" data-product="'+esc(id)+'" aria-label="Foto '+(i+1)+'" aria-pressed="'+(i===0)+'"><img src="'+esc(src)+'" alt="" loading="lazy"></button>').join('')+'</div></div><div class="detail-copy"><p class="tag">'+esc(p.category)+(p.example?' · Produk contoh':'')+'</p><h2>'+esc(p.name)+'</h2><p>'+money(p.price)+'</p><p class="muted">'+esc(p.description)+'</p><p>Stok '+p.stock+'</p><div class="row"><button class="btn primary" data-add="'+esc(id)+'" '+(p.stock<=0||p.price<=0?'disabled':'')+'>Tambah ke keranjang</button><button class="btn" data-favorite="'+esc(id)+'">'+(state.favorites.includes(id)?'Hapus favorit':'Simpan favorit')+'</button></div>'+(p.price<=0?'<p class="notice">Harga dan stok belum diatur oleh admin.</p>':'')+'</div></div></section>';
   }
   function missing(){return '<section class="section">'+heading('Halaman tidak ditemukan')+btn('Kembali ke toko','toko')+'</section>';}
   function favorites(){return '<section class="section">'+heading('Favorit')+grid(state.products.filter(p=>state.favorites.includes(p.id)))+'</section>';}
   function cart(){
     const items=cartItems();
+    if(backend && items.length){
+      return '<section class="section">'+heading('Keranjang')+'<div class="checkout-layout"><div>'+items.map(({p,qty,key,variant})=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+esc(variant?.size)+' / '+esc(variant?.color)+' · '+money(p.price)+'</p><div class="row"><button class="btn" data-qty="'+esc(key)+'" data-delta="-1">−</button><span>'+qty+'</span><button class="btn" data-qty="'+esc(key)+'" data-delta="1">+</button><button class="small" data-remove="'+esc(key)+'">Hapus</button></div></div></div>').join('')+'</div><div class="box stack"><h3>Subtotal</h3><p>'+money(total())+'</p>'+btn('Checkout','checkout',true)+'</div></div></section>';
+    }
     return '<section class="section">'+heading('Keranjang')+(items.length?'<div class="checkout-layout"><div>'+items.map(({p,qty})=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+'</p><div class="row"><button class="btn" data-qty="'+esc(p.id)+'" data-delta="-1">−</button><span>'+qty+'</span><button class="btn" data-qty="'+esc(p.id)+'" data-delta="1">+</button><button class="small" data-remove="'+esc(p.id)+'">Hapus</button></div></div></div>').join('')+'</div><div class="box stack"><h3>Total</h3><p>'+money(total())+'</p>'+btn('Checkout','checkout',true)+'</div></div>':'<p class="empty">Keranjang masih kosong.</p>'+btn('Buka toko','toko',true))+'</section>';
   }
   function checkout(){
     if(!cartItems().length)return cart();
     if(!state.profile)return '<section class="section">'+heading('Checkout')+'<p class="notice">Masuk ke profil demo pelanggan untuk membuat pesanan lokal.</p>'+btn('Buka akun','akun',true)+'</section>';
+    if(backend){
+      return '<section class="section">'+heading('Checkout','Gunakan alamat contoh untuk pesanan demo.')+'<form id="checkoutForm" class="box stack"><label for="shipName">Nama penerima demo</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="500"></textarea><label for="shipRegion">Wilayah pengiriman</label><select id="shipRegion" name="region" required>'+shippingRates.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.name)+' · '+money(r.fee)+'</option>').join('')+'</select><p>Subtotal <strong>'+money(total())+'</strong></p><p id="shippingTotal"></p><button class="btn primary" type="submit">Buat pesanan demo</button></form></section>';
+    }
     return '<section class="section">'+heading('Checkout','Simulasi pesanan lokal tanpa pembayaran.')+'<form id="checkoutForm" class="box stack"><label for="shipName">Nama penerima</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="300"></textarea><p>Total <strong>'+money(total())+'</strong></p><button class="btn primary" type="submit">Buat pesanan simulasi</button></form></section>';
   }
   function orders(){
@@ -101,6 +144,9 @@
   }
   function admin(){
     if(!isAdmin())return '<section class="section">'+heading('Dashboard admin')+'<p class="notice">Pilih profil admin demo di halaman akun.</p>'+btn('Buka akun','akun',true)+'</section>';
+    if(backend){
+      return '<section class="section">'+heading('Dashboard demo')+'<p class="notice">Ringkasan katalog dari database. Pengelolaan admin di server belum diaktifkan.</p><div class="box"><h3>Produk dan stok</h3>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p></div></div>').join('')+'</div></section>';
+    }
     return '<section class="section">'+heading('Dashboard admin','Kelola katalog dan pesanan lokal.')+'<div class="admin-grid"><div class="box"><div class="section-head"><h3>Produk</h3><button class="btn primary" data-new="1">Tambah produk</button></div>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p><div class="row"><button class="small" data-edit="'+esc(p.id)+'">Edit</button><button class="small" data-delete="'+esc(p.id)+'">Hapus</button></div></div></div>').join('')+'</div><div id="adminFormArea" class="box"><h3>Pengelolaan produk</h3><p class="muted">Tambah produk atau pilih Edit untuk mengubah data.</p></div></div><div class="box" style="margin-top:24px"><h3>Semua order</h3>'+(state.orders.length?state.orders.map(o=>orderRow(o)+'<label>Status '+esc(o.id)+' <select data-status="'+esc(o.id)+'">'+['Baru','Diproses','Dikirim','Selesai','Dibatalkan'].map(s=>'<option '+(s===o.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label>').join(''):'<p class="empty">Belum ada order.</p>')+'</div></section>';
   }
   function imageChoices(){
@@ -132,20 +178,42 @@
       img.src=url;
     });
   }
+  const pageEditorials={
+    toko:{label:'The Zathi wardrobe / 01',title:'Shop the<br>collection.',description:'Thoughtful pieces for the way you live.',image:editorial.tailoring,action:'Explore products'},
+    kontak:{label:'Customer care / 01',title:'Here to<br>help.',description:'Find support for your Zathi orders and account.',image:editorial.story,action:'Contact details'},
+    order:{label:'Your orders / 01',title:'Order<br>history.',description:'A look at your Zathi purchases and their updates.',image:editorial.everyday,action:'View orders'},
+    cari:{label:'Search the edit / 01',title:'Find your<br>style.',description:'Search the Zathi wardrobe for pieces you love.',image:editorial.hero,action:'Search products'},
+    akun:{label:'Your account / 01',title:'The Zathi<br>account.',description:'Your profile, orders and personal collection.',image:editorial.story,action:'Account details'},
+    keranjang:{label:'Your selection / 01',title:'Shopping<br>bag.',description:'Review the pieces you have selected.',image:editorial.everyday,action:'Review your bag'}
+  };
+  function pageHero(info){
+    return '<section class="hero collection-hero page-hero"><div class="hero-image"><img src="'+editorialImage(info.image)+'" alt="Editorial Zathi" fetchpriority="high"></div><div class="hero-copy"><p class="overline">'+info.label+'</p><h1>'+info.title+'</h1><p>'+info.description+'</p><button class="btn primary" type="button" data-scroll-content="1">'+info.action+' ↗</button></div></section>';
+  }
   function render(){
     const parts=location.hash.replace(/^#\/?/,'').split('/');
     page=parts[0]||'beranda';
-    const pages={beranda:home,toko:shop,order:orders,akun:account,admin,favorit:favorites,keranjang:cart,checkout};
+    document.body.dataset.page=page;
+    const pages={beranda:home,koleksi:collections,tentang:story,kontak:contact,cari:shop,toko:shop,order:orders,akun:account,admin,favorit:favorites,keranjang:cart,checkout};
     $('main').innerHTML=page==='produk'?detail(parts[1]):(pages[page]||missing)();
+    if(pageEditorials[page]){
+      const main=$('main');
+      main.querySelector('.page-title')?.remove();
+      main.insertAdjacentHTML('afterbegin',pageHero(pageEditorials[page]));
+    }
+
     $('adminNav').hidden=!isAdmin();
-    $('accountNav').textContent=state.profile?'Akun':'Login / Akun';
+    $('accountNav').textContent='Account';
     document.querySelectorAll('[data-page]').forEach(a=>{
       if(a.dataset.page===page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
     });
     $('cartCount').textContent=Object.values(state.cart).reduce((a,b)=>a+b,0);
     $('nav').classList.remove('open');$('menu').setAttribute('aria-expanded','false');
-    if(page==='toko')$('sortFilter').value=sort;
-    document.title='ZATHI | '+({beranda:'Beranda',toko:'Toko',order:'Order',akun:'Akun',admin:'Admin',produk:'Detail produk',keranjang:'Keranjang',checkout:'Checkout',favorit:'Favorit'}[page]||'Halaman');
+    if(['toko','cari'].includes(page))$('sortFilter').value=sort;
+    if(page==='checkout'&&backend&&$('shipRegion')){
+      const rate=shippingRates.find(r=>r.code===$('shipRegion').value);
+      if(rate)$('shippingTotal').textContent='Ongkir '+money(rate.fee)+' · Total '+money(total()+rate.fee);
+    }
+    document.title='ZATHI | '+({beranda:'Beranda',koleksi:'Collections',tentang:'About',kontak:'Contact',cari:'Search',toko:'Toko',order:'Order',akun:'Akun',admin:'Admin',produk:'Detail produk',keranjang:'Keranjang',checkout:'Checkout',favorit:'Favorit'}[page]||'Halaman');
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&window.gsap){
       gsap.from('.hero-copy h1,.page-title h2',{y:10,opacity:0,duration:.4,clearProps:'all'});
       if(window.ScrollTrigger){
@@ -155,15 +223,22 @@
     }
   }
   function refreshShop(){
-    if(page==='toko')$('shopGrid').innerHTML=grid(filtered());
+    if(['toko','cari'].includes(page))$('shopGrid').innerHTML=grid(filtered());
   }
   $('menu').onclick=()=>{const open=$('nav').classList.toggle('open');$('menu').setAttribute('aria-expanded',String(open));};
-  $('searchButton').onclick=()=>{search='';filter='Semua';go('toko');setTimeout(()=>$('shopSearch')?.focus(),0);};
+  $('searchButton').onclick=()=>{search='';filter='Semua';go('cari');};
   $('closeDialog').onclick=()=>$('dialog').close();
   document.addEventListener('click',e=>{
     if(e.target.closest('.skip')){e.preventDefault();$('main').focus();return;}
     const b=e.target.closest('button,a');if(!b)return;
     const d=b.dataset;
+    if(d.collection){filter=d.collection;search='';} if(d.mobileSearch){e.preventDefault();search='';filter='Semua';go('cari');}
+    if(d.scrollContent){
+      const content=$('main').querySelector('.page-hero + section');
+      content?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});
+      if(page==='cari')$('shopSearch')?.focus({preventScroll:true});
+      return;
+    }
     if(d.favorite){
       const has=state.favorites.includes(d.favorite);
       state.favorites=has?state.favorites.filter(id=>id!==d.favorite):[...state.favorites,d.favorite];
@@ -171,12 +246,15 @@
     }
     if(d.add){
       const p=find(d.add);if(!p||p.price<=0)return;
-      if((state.cart[p.id]||0)>=p.stock){notify('Stok tidak mencukupi.');return;}
-      state.cart[p.id]=(state.cart[p.id]||0)+1;persist();render();notify('Produk masuk keranjang.');
+      const variant=backend?p.variants.find(v=>v.id===$('variantSelect')?.value):null;
+      if(backend&&!variant){notify('Pilih ukuran dan warna.');return;}
+      const key=variant?'v:'+variant.id:p.id, stock=variant?variant.stock:p.stock;
+      if((state.cart[key]||0)>=stock){notify('Stok tidak mencukupi.');return;}
+      state.cart[key]=(state.cart[key]||0)+1;persist();render();notify('Produk masuk keranjang.');
     }
     if(d.qty){
-      const p=find(d.qty), qty=(state.cart[d.qty]||0)+Number(d.delta);
-      if(p&&qty>p.stock){notify('Stok tidak mencukupi.');return;}
+      const item=cartItems().find(x=>x.key===d.qty), qty=(state.cart[d.qty]||0)+Number(d.delta);
+      if(item&&qty>(item.variant?.stock??item.p.stock)){notify('Stok tidak mencukupi.');return;}
       if(qty<=0)delete state.cart[d.qty];else state.cart[d.qty]=qty;
       persist();render();
     }
@@ -207,6 +285,10 @@
     if(e.target.id==='shopSearch'){search=e.target.value;refreshShop();}
   });
   document.addEventListener('change',async e=>{
+    if(e.target.id==='shipRegion'){
+      const rate=shippingRates.find(r=>r.code===e.target.value);
+      if(rate)$('shippingTotal').textContent='Ongkir '+money(rate.fee)+' · Total '+money(total()+rate.fee);
+    }
     if(e.target.id==='categoryFilter'){filter=e.target.value;refreshShop();}
     if(e.target.id==='sortFilter'){sort=e.target.value;refreshShop();}
     if(e.target.id==='uploadImages'){
@@ -223,8 +305,13 @@
       if(order){order.status=e.target.value;persist();notify('Status order diperbarui.');}
     }
   });
-  document.addEventListener('submit',e=>{
+  document.addEventListener('submit',async e=>{
     const id=e.target.id;
+    if(id==='newsletterForm'){
+      e.preventDefault();
+      $('newsletterStatus').textContent='Newsletter belum diaktifkan. Silakan kunjungi kembali nanti.';
+      return;
+    }
     if(!['profileForm','productForm','checkoutForm'].includes(id))return;
     e.preventDefault();const form=new FormData(e.target);
     if(id==='profileForm'){
@@ -244,6 +331,22 @@
     if(id==='checkoutForm'){
       const items=cartItems();
       if(!state.profile||!items.length)return;
+      if(backend){
+        const submit=e.target.querySelector('[type="submit"]');submit.disabled=true;
+        try{
+          const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+            address:{name:form.get('name'),line:form.get('address'),region:form.get('region')},
+            lines:items.map(x=>({variantId:x.variant?.id,quantity:x.qty}))
+          })});
+          const result=await response.json();
+          if(!response.ok)throw new Error(result.error||'Pesanan gagal dibuat.');
+          state.orders.unshift({id:result.id,owner:state.profile.key,date:new Date().toLocaleDateString('id-ID'),status:result.status,total:result.total,items:result.items.map(x=>({name:x.name,qty:x.quantity}))});
+          state.cart={};await persist();
+          try{await loadCatalog();}catch{}
+          notify('Pesanan demo tercatat.');go('order');
+        }catch(error){notify(error.message||'Pesanan gagal dibuat.');submit.disabled=false;}
+        return;
+      }
       if(items.some(({p,qty})=>p.stock<qty||p.price<=0)){notify('Periksa kembali harga dan stok.');go('keranjang');return;}
       const order={id:'ZT-'+uid().toUpperCase(),owner:state.profile.key,date:new Date().toLocaleDateString('id-ID'),status:'Baru',total:total(),items:items.map(({p,qty})=>({id:p.id,name:p.name,qty,price:p.price}))};
       items.forEach(({p,qty})=>{p.stock-=qty;});state.orders.unshift(order);state.cart={};persist();notify('Order simulasi tercatat.');go('order');
@@ -251,9 +354,26 @@
   });
   window.addEventListener('hashchange',render);
   $('year').textContent=new Date().getFullYear();
+  async function loadCatalog(){
+    const response=await fetch('/api/catalog');
+    if(!response.ok)throw new Error('Katalog database belum tersedia.');
+    const data=await response.json();
+    if(data.demo){
+      backend=false;
+      const banner=document.querySelector('.topbar span:nth-child(2)');
+      if(banner)banner.textContent='Mode demo lokal';
+      return;
+    }
+    state.products=data.products;shippingRates=data.shippingRates;
+  }
   async function init(){
     try{db=await openDb();const stored=await dbRead();if(stored)state=stored;}
     catch{try{const stored=JSON.parse(localStorage.getItem('zathi-market-state'));if(stored)state=stored;}catch{}}
+    if(location.protocol==='http:'||location.protocol==='https:'){
+      backend=true;
+      try{await loadCatalog();}
+      catch{state.products=[];notify('Katalog database belum tersedia.');}
+    }
     render();
   }
   init();
