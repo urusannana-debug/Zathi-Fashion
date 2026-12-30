@@ -1,0 +1,14 @@
+{
+  "id": "outer-baru",
+  "name": "Outer Baru Zathi",
+  "categoryId": "outer",
+  "categoryName": "Outer",
+  "description": "Contoh data produk.",
+  "price": 299000,
+  "images": ["assets/zathi/IMG_5903.jpg"],
+  "example": true,
+  "active": true,
+  "variants": [
+    {"id":"outer-baru-m-hitam","size":"M","color":"Hitam","stock":5}
+  ]
+}
