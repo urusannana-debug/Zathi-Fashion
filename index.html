@@ -13,25 +13,32 @@
 </head>
 <body>
   <a class="skip" href="#main">Langsung ke konten</a>
-  <div class="topbar"><span>Zathi Collection</span><span>Ramadhan 2027</span><span>Indonesia / IDR</span></div>
+  <div class="topbar"><span>New season arrivals — Discover the Zathi edit</span></div>
   <header class="header">
-    <a class="brand" href="#/beranda" aria-label="Zathi, Beranda">ZATHI</a>
-    <button class="menu" id="menu" aria-expanded="false">Menu</button>
+    <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav id="nav" aria-label="Navigasi utama">
-      <a href="#/beranda" data-page="beranda">Beranda</a>
-      <a href="#/toko" data-page="toko">Toko</a>
-      <a href="#/order" data-page="order">Order</a>
-      <a href="#/akun" data-page="akun" id="accountNav">Login / Akun</a>
-      <a href="#/admin" data-page="admin" id="adminNav" hidden>Admin</a>
+      <a href="#/toko" data-page="toko">Shop</a><a href="#/koleksi" data-page="koleksi">Collections</a>
+      <a href="#/tentang" data-page="tentang">About</a><a href="#/kontak" data-page="kontak">Contact</a>
+      <a class="mobile-account" href="#/akun">Account</a><a class="mobile-account" href="#/favorit">Wishlist</a><a class="mobile-account" href="#/toko" data-mobile-search="1">Search</a><a href="#/order" data-page="order">Order</a><a href="#/admin" data-page="admin" id="adminNav" hidden>Admin</a>
     </nav>
+    <a class="brand" href="#/beranda" aria-label="Zathi, Beranda">ZATHI</a>
     <div class="header-actions">
-      <button id="searchButton" aria-label="Cari produk"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button>
-      <a href="#/favorit" aria-label="Favorit"><svg viewBox="0 0 24 24"><path d="M20 9c0 4-5 8-8 11-3-3-8-7-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3Z"/></svg></a>
-      <a href="#/keranjang" class="cart-link" aria-label="Keranjang"><svg viewBox="0 0 24 24"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span id="cartCount">0</span></a>
+      <button id="searchButton" aria-label="Cari produk">Search</button>
+      <a href="#/akun" id="accountNav" data-page="akun">Account</a>
+      <a href="#/keranjang" class="cart-link">Bag <span id="cartCount">0</span></a>
+      <a class="favorite-link" href="#/favorit" aria-label="Favorit">♡</a>
     </div>
   </header>
   <main id="main" tabindex="-1"></main>
-  <footer><a class="footer-brand" href="#/beranda">ZATHI</a><div><span>© <span id="year"></span> Zathi</span><a href="#/toko">Toko</a><a href="#/akun">Akun</a></div></footer>
+  <footer class="site-footer">
+    <div class="footer-grid">
+      <div><a class="footer-brand" href="#/beranda">ZATHI</a><p>Thoughtful fashion for everyday life.</p></div>
+      <div><h2>Explore</h2><a href="#/toko">Shop</a><a href="#/koleksi">Collections</a><a href="#/tentang">About</a></div>
+      <div><h2>Your account</h2><a href="#/akun">Account</a><a href="#/favorit">Wishlist</a><a href="#/order">Orders</a></div>
+      <div><h2>Help</h2><a href="#/kontak">Contact</a><a href="#/keranjang">Bag</a></div>
+    </div>
+    <div class="footer-bottom">© <span id="year"></span> Zathi</div>
+  </footer>
   <dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button id="closeDialog" aria-label="Tutup">✕</button></div><div id="dialogBody"></div></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
