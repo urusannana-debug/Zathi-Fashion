@@ -116,24 +116,18 @@
         :await authCall('token?grant_type=password',{email,password});
       if(!data.access_token){e.target.reset();notify('Cek email kamu untuk konfirmasi, lalu login.');return;}
       saveSession(data);
-      await syncCustomer();persist();render();notify('Berhasil masuk.');
+      await syncCustomer();persist();
+      adminLogout();
+      const check=await fetch('/api/admin',{headers:{Authorization:'Bearer '+session.access}}).catch(()=>null);
+      if(check?.ok){
+        adminToken=session.access;adminOrders=(await check.json()).orders;adminError='';
+        sessionStorage.setItem('zathi-admin-token',adminToken);
+        go('admin');
+      }else render();
+      notify('Berhasil masuk.');
     }catch(err){notify(err.message);}
   });
-  document.addEventListener('submit',async e=>{
-    if(e.target.id!=='adminLoginForm')return;
-    e.preventDefault();
-    const f=new FormData(e.target);
-    try{
-      const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})});
-      if(!r.ok)throw new Error('Email atau password salah.');
-      adminToken=(await r.json()).access_token;
-      adminOrders=(await adminApi('GET')).orders;
-      adminError='';
-      sessionStorage.setItem('zathi-admin-token',adminToken);
-      render();
-    }catch(err){adminLogout();notify(err.message);}
-  });
-  document.addEventListener('click',e=>{if(e.target.id==='adminSignOut'){adminLogout();render();}});
+  document.addEventListener('click',e=>{if(e.target.id==='adminSignOut'){adminLogout();customerLogout();go('akun');}});
   document.addEventListener('change',async e=>{
     const id=e.target.dataset.serverStatus;
     if(!id)return;
@@ -225,12 +219,12 @@
     return '<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.date)+' · '+esc(o.status)+'</p><p>'+o.items.map(x=>esc(x.name)+' × '+x.qty).join(', ')+'</p><p>'+money(o.total)+'</p></div></div>';
   }
   function account(){
-    if(state.profile)return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><h3>'+esc(state.profile.name)+'</h3><div class="row">'+btn('Order saya','order')+'<button class="btn" id="signOut">Keluar</button></div></div></section>';
+    if(state.profile)return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><h3>'+esc(state.profile.name)+'</h3><div class="row">'+btn('Order saya','order')+(isAdmin()?btn('Dashboard admin','admin',true):'')+'<button class="btn" id="signOut">Keluar</button></div></div></section>';
     const field=(id,label,name,type,extra)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+name+'" type="'+type+'" required '+extra+'>';
     return '<section class="section">'+heading('Akun Zathi')+'<form id="customerLoginForm" class="box stack"><h3>Masuk</h3>'+field('loginEmail','Email','email','email','autocomplete="username"')+field('loginPassword','Password','password','password','autocomplete="current-password"')+'<button type="submit" class="btn primary">Masuk</button></form><form id="registerForm" class="box stack"><h3>Daftar akun baru</h3>'+field('regName','Nama','name','text','maxlength="80"')+field('regEmail','Email','email','email','autocomplete="email"')+field('regPassword','Password (minimal 8 karakter)','password','password','minlength="8" autocomplete="new-password"')+'<button type="submit" class="btn primary">Daftar</button></form></section>';
   }
   function admin(){
-    if(!isAdmin())return '<section class="section">'+heading('Login admin')+'<form id="adminLoginForm" class="box stack"><label for="adminEmail">Email</label><input id="adminEmail" name="email" type="email" required autocomplete="username"><label for="adminPassword">Password</label><input id="adminPassword" name="password" type="password" required autocomplete="current-password"><button type="submit" class="btn primary">Masuk</button></form></section>';
+    if(!isAdmin())return '<section class="section">'+heading('Dashboard admin')+'<p class="notice">Masuk dengan akun admin di halaman akun.</p>'+btn('Buka akun','akun',true)+'</section>';
     if(adminOrders===null){loadAdmin();return '<section class="section">'+heading('Dashboard admin')+'<p>Memuat…</p></section>';}
     return '<section class="section">'+heading('Dashboard admin')+'<button class="btn" id="adminSignOut">Keluar admin</button>'+(adminError?'<p class="notice">'+esc(adminError)+'</p>':'')+'<div class="box"><h3>Order</h3>'+(adminOrders.length?adminOrders.map(o=>'<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.recipient)+' · '+money(o.total)+'</p></div><select aria-label="Status order" data-server-status="'+esc(o.id)+'">'+['Baru','Diproses','Dikirim','Selesai','Dibatalkan'].map(x=>'<option '+(x===o.status?'selected':'')+'>'+x+'</option>').join('')+'</select></div>').join(''):'<p class="empty">Belum ada order.</p>')+'</div><div class="box"><h3>Produk dan stok</h3>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p></div></div>').join('')+'</div></section>';
   }
@@ -349,7 +343,7 @@
       selectedImage=Number(d.imageIndex);$('detailImage').src=p.images[selectedImage];
       document.querySelectorAll('[data-image-index]').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.imageIndex)===selectedImage)));
     }
-    if(b.id==='signOut'){customerLogout();render();notify('Kamu sudah keluar.');}
+    if(b.id==='signOut'){customerLogout();adminLogout();render();notify('Kamu sudah keluar.');}
     if(d.new)editForm(null);
     if(d.edit)editForm(d.edit);
     if(d.cancel){editing=null;draftImages=[];render();}
