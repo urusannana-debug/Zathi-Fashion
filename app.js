@@ -3,12 +3,14 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {createPool, getCatalog} from './server/db.js';
 import {placeOrder} from './server/orders.js';
+import admin from './api/admin.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 let pool = null;
 if (process.env.DATABASE_URL) pool = createPool();
 app.use(express.json({limit:'32kb'}));
+app.all('/api/admin', admin);
 app.get('/api/catalog', async (_req, res) => {
   if (!pool) return res.json({demo:true});
   try { res.json(await getCatalog(pool)); }

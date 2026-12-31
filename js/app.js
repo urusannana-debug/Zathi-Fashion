@@ -55,7 +55,45 @@
     return {p:find(key),qty,key};
   }).filter(x=>x.p&&x.qty>0);
   const total = () => cartItems().reduce((sum,x)=>sum+x.p.price*x.qty,0);
-  const isAdmin = () => state.profile?.role==='admin';
+  const SUPABASE_URL='https://sezcybcpxftqaviyhhzd.supabase.co';
+  const SUPABASE_KEY='sb_publishable_c8OFcQGnT2v2dtdGECdyUw_pnK4JdJr';
+  let adminToken=sessionStorage.getItem('zathi-admin-token'), adminOrders=null, adminError='';
+  const isAdmin = () => !!adminToken;
+  function adminLogout(){adminToken=null;adminOrders=null;sessionStorage.removeItem('zathi-admin-token');}
+  async function adminApi(method,body){
+    const r=await fetch('/api/admin',{method,headers:{Authorization:'Bearer '+adminToken,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+    const data=await r.json().catch(()=>({}));
+    if(r.status===401||r.status===403)adminLogout();
+    if(!r.ok)throw new Error(data.error||'Server admin bermasalah.');
+    return data;
+  }
+  async function loadAdmin(){
+    try{adminOrders=(await adminApi('GET')).orders;adminError='';}
+    catch(e){adminOrders=[];adminError=e.message;}
+    render();
+  }
+  document.addEventListener('submit',async e=>{
+    if(e.target.id!=='adminLoginForm')return;
+    e.preventDefault();
+    const f=new FormData(e.target);
+    try{
+      const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:f.get('email'),password:f.get('password')})});
+      if(!r.ok)throw new Error('Email atau password salah.');
+      adminToken=(await r.json()).access_token;
+      adminOrders=(await adminApi('GET')).orders;
+      adminError='';
+      sessionStorage.setItem('zathi-admin-token',adminToken);
+      render();
+    }catch(err){adminLogout();notify(err.message);}
+  });
+  document.addEventListener('click',e=>{if(e.target.id==='adminSignOut'){adminLogout();render();}});
+  document.addEventListener('change',async e=>{
+    const id=e.target.dataset.serverStatus;
+    if(!id)return;
+    try{await adminApi('PATCH',{id,status:e.target.value});notify('Status order disimpan.');}
+    catch(err){notify(err.message);}
+    loadAdmin();
+  });
   const myOrders = () => state.profile?state.orders.filter(o=>o.owner===state.profile.key):[];
   const go = route => {if(location.hash==='#/'+route)render();else location.hash='#/'+route;};
   const btn = (label,route,primary=false) => '<a class="btn '+(primary?'primary':'')+'" href="#/'+route+'">'+label+'</a>';
@@ -140,14 +178,12 @@
     return '<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.date)+' · '+esc(o.status)+'</p><p>'+o.items.map(x=>esc(x.name)+' × '+x.qty).join(', ')+'</p><p>'+money(o.total)+'</p></div></div>';
   }
   function account(){
-    return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><p class="notice">Mode demo lokal. Pilihan profil tidak memverifikasi identitas dan hanya berlaku di browser ini.</p>'+(state.profile?'<h3>'+esc(state.profile.name)+'</h3><p>Profil '+(isAdmin()?'admin':'pelanggan')+'</p><div class="row">'+btn('Order saya','order')+(isAdmin()?btn('Dashboard admin','admin',true):'')+'<button class="btn" id="signOut">Keluar profil</button></div>':'')+'<form id="profileForm" class="stack"><h3>Masuk profil demo</h3><label for="profileName">Nama profil</label><input id="profileName" name="name" required maxlength="80" placeholder="Nama pelanggan atau admin"><label for="profileRole">Jenis profil</label><select id="profileRole" name="role"><option value="customer">Pelanggan</option><option value="admin">Admin</option></select><button type="submit" class="btn primary">Masuk demo</button></form></div></section>';
+    return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><p class="notice">Mode demo lokal. Pilihan profil tidak memverifikasi identitas dan hanya berlaku di browser ini.</p>'+(state.profile?'<h3>'+esc(state.profile.name)+'</h3><p>Profil pelanggan</p><div class="row">'+btn('Order saya','order')+'<button class="btn" id="signOut">Keluar profil</button></div>':'')+'<form id="profileForm" class="stack"><h3>Masuk profil demo</h3><label for="profileName">Nama profil</label><input id="profileName" name="name" required maxlength="80" placeholder="Nama pelanggan"><button type="submit" class="btn primary">Masuk demo</button></form></div></section>';
   }
   function admin(){
-    if(!isAdmin())return '<section class="section">'+heading('Dashboard admin')+'<p class="notice">Pilih profil admin demo di halaman akun.</p>'+btn('Buka akun','akun',true)+'</section>';
-    if(backend){
-      return '<section class="section">'+heading('Dashboard demo')+'<p class="notice">Ringkasan katalog dari database. Pengelolaan admin di server belum diaktifkan.</p><div class="box"><h3>Produk dan stok</h3>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p></div></div>').join('')+'</div></section>';
-    }
-    return '<section class="section">'+heading('Dashboard admin','Kelola katalog dan pesanan lokal.')+'<div class="admin-grid"><div class="box"><div class="section-head"><h3>Produk</h3><button class="btn primary" data-new="1">Tambah produk</button></div>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p><div class="row"><button class="small" data-edit="'+esc(p.id)+'">Edit</button><button class="small" data-delete="'+esc(p.id)+'">Hapus</button></div></div></div>').join('')+'</div><div id="adminFormArea" class="box"><h3>Pengelolaan produk</h3><p class="muted">Tambah produk atau pilih Edit untuk mengubah data.</p></div></div><div class="box" style="margin-top:24px"><h3>Semua order</h3>'+(state.orders.length?state.orders.map(o=>orderRow(o)+'<label>Status '+esc(o.id)+' <select data-status="'+esc(o.id)+'">'+['Baru','Diproses','Dikirim','Selesai','Dibatalkan'].map(s=>'<option '+(s===o.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label>').join(''):'<p class="empty">Belum ada order.</p>')+'</div></section>';
+    if(!isAdmin())return '<section class="section">'+heading('Login admin')+'<form id="adminLoginForm" class="box stack"><label for="adminEmail">Email</label><input id="adminEmail" name="email" type="email" required autocomplete="username"><label for="adminPassword">Password</label><input id="adminPassword" name="password" type="password" required autocomplete="current-password"><button type="submit" class="btn primary">Masuk</button></form></section>';
+    if(adminOrders===null){loadAdmin();return '<section class="section">'+heading('Dashboard admin')+'<p>Memuat…</p></section>';}
+    return '<section class="section">'+heading('Dashboard admin')+'<button class="btn" id="adminSignOut">Keluar admin</button>'+(adminError?'<p class="notice">'+esc(adminError)+'</p>':'')+'<div class="box"><h3>Order</h3>'+(adminOrders.length?adminOrders.map(o=>'<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.recipient)+' · '+money(o.total)+'</p></div><select aria-label="Status order" data-server-status="'+esc(o.id)+'">'+['Baru','Diproses','Dikirim','Selesai','Dibatalkan'].map(x=>'<option '+(x===o.status?'selected':'')+'>'+x+'</option>').join('')+'</select></div>').join(''):'<p class="empty">Belum ada order.</p>')+'</div><div class="box"><h3>Produk dan stok</h3>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p></div></div>').join('')+'</div></section>';
   }
   function imageChoices(){
     return '<div class="thumbs">'+draftImages.map((src,i)=>'<button type="button" data-drop-image="'+i+'" aria-label="Hapus foto '+(i+1)+'"><img src="'+esc(src)+'" alt=""><span class="small">Hapus</span></button>').join('')+'</div>';
@@ -315,10 +351,10 @@
     if(!['profileForm','productForm','checkoutForm'].includes(id))return;
     e.preventDefault();const form=new FormData(e.target);
     if(id==='profileForm'){
-      const name=String(form.get('name')).trim(), role=String(form.get('role'));
+      const name=String(form.get('name')).trim(), role='customer';
       if(!name||!['customer','admin'].includes(role))return;
       state.profile={name,role,key:role+':'+name.toLowerCase()};persist();
-      notify('Profil demo aktif.');go(role==='admin'?'admin':'akun');
+      notify('Profil demo aktif.');go('akun');
     }
     if(id==='productForm'&&isAdmin()){
       if(!draftImages.length){notify('Tambahkan minimal satu foto produk.');return;}
