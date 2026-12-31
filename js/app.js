@@ -72,6 +72,53 @@
     catch(e){adminOrders=[];adminError=e.message;}
     render();
   }
+  let session=null;
+  try{session=JSON.parse(localStorage.getItem('zathi-customer-session'));}catch{}
+  async function authCall(path,body){
+    const r=await fetch(SUPABASE_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok)throw Object.assign(new Error(data.msg||data.error_description||'Gagal, coba lagi.'),{status:r.status});
+    return data;
+  }
+  function saveSession(data){
+    session={access:data.access_token,refresh:data.refresh_token,expires:Date.now()+data.expires_in*1000,id:data.user.id,name:data.user.user_metadata?.name||data.user.email};
+    localStorage.setItem('zathi-customer-session',JSON.stringify(session));
+  }
+  function customerLogout(){session=null;localStorage.removeItem('zathi-customer-session');state.profile=null;state.orders=[];persist();}
+  async function customerToken(){
+    if(!session)return null;
+    if(Date.now()>session.expires-60000){
+      try{saveSession(await authCall('token?grant_type=refresh_token',{refresh_token:session.refresh}));}
+      catch(e){if(e.status>=400&&e.status<500)customerLogout();return null;}
+    }
+    return session.access;
+  }
+  async function syncCustomer(){
+    const token=await customerToken();
+    if(!session){state.profile=null;state.orders=[];return;}
+    state.profile={name:session.name,role:'customer',key:session.id};
+    if(!token)return;
+    try{
+      const r=await fetch('/api/orders',{headers:{Authorization:'Bearer '+token}});
+      if(!r.ok)throw new Error();
+      state.orders=(await r.json()).orders.map(o=>({id:o.id,owner:session.id,date:new Date(o.created_at).toLocaleDateString('id-ID'),status:o.status,total:o.total,items:o.items}));
+      persist();
+    }catch{notify('Riwayat order belum bisa dimuat.');}
+  }
+  document.addEventListener('submit',async e=>{
+    const id=e.target.id;
+    if(id!=='customerLoginForm'&&id!=='registerForm')return;
+    e.preventDefault();
+    const f=new FormData(e.target), email=f.get('email'), password=f.get('password');
+    try{
+      const data=id==='registerForm'
+        ?await authCall('signup',{email,password,data:{name:String(f.get('name')).trim()}})
+        :await authCall('token?grant_type=password',{email,password});
+      if(!data.access_token){e.target.reset();notify('Cek email kamu untuk konfirmasi, lalu login.');return;}
+      saveSession(data);
+      await syncCustomer();persist();render();notify('Berhasil masuk.');
+    }catch(err){notify(err.message);}
+  });
   document.addEventListener('submit',async e=>{
     if(e.target.id!=='adminLoginForm')return;
     e.preventDefault();
@@ -164,7 +211,7 @@
   }
   function checkout(){
     if(!cartItems().length)return cart();
-    if(!state.profile)return '<section class="section">'+heading('Checkout')+'<p class="notice">Masuk ke profil demo pelanggan untuk membuat pesanan lokal.</p>'+btn('Buka akun','akun',true)+'</section>';
+    if(!state.profile)return '<section class="section">'+heading('Checkout')+'<p class="notice">Masuk atau daftar dulu untuk membuat pesanan.</p>'+btn('Buka akun','akun',true)+'</section>';
     if(backend){
       return '<section class="section">'+heading('Checkout','Gunakan alamat contoh untuk pesanan demo.')+'<form id="checkoutForm" class="box stack"><label for="shipName">Nama penerima demo</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="500"></textarea><label for="shipRegion">Wilayah pengiriman</label><select id="shipRegion" name="region" required>'+shippingRates.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.name)+' · '+money(r.fee)+'</option>').join('')+'</select><p>Subtotal <strong>'+money(total())+'</strong></p><p id="shippingTotal"></p><button class="btn primary" type="submit">Buat pesanan demo</button></form></section>';
     }
@@ -172,13 +219,15 @@
   }
   function orders(){
     const list=myOrders();
-    return '<section class="section">'+heading('Order','Riwayat pesanan profil pada perangkat ini.')+(!state.profile?'<p class="notice">Masuk ke profil demo untuk melihat riwayat.</p>'+btn('Buka akun','akun',true):list.length?list.map(orderRow).join(''):'<p class="empty">Belum ada pesanan.</p>'+btn('Belanja di toko','toko',true))+'</section>';
+    return '<section class="section">'+heading('Order','Riwayat pesanan akunmu.')+(!state.profile?'<p class="notice">Masuk untuk melihat riwayat pesanan.</p>'+btn('Buka akun','akun',true):list.length?list.map(orderRow).join(''):'<p class="empty">Belum ada pesanan.</p>'+btn('Belanja di toko','toko',true))+'</section>';
   }
   function orderRow(o){
     return '<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.date)+' · '+esc(o.status)+'</p><p>'+o.items.map(x=>esc(x.name)+' × '+x.qty).join(', ')+'</p><p>'+money(o.total)+'</p></div></div>';
   }
   function account(){
-    return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><p class="notice">Mode demo lokal. Pilihan profil tidak memverifikasi identitas dan hanya berlaku di browser ini.</p>'+(state.profile?'<h3>'+esc(state.profile.name)+'</h3><p>Profil pelanggan</p><div class="row">'+btn('Order saya','order')+'<button class="btn" id="signOut">Keluar profil</button></div>':'')+'<form id="profileForm" class="stack"><h3>Masuk profil demo</h3><label for="profileName">Nama profil</label><input id="profileName" name="name" required maxlength="80" placeholder="Nama pelanggan"><button type="submit" class="btn primary">Masuk demo</button></form></div></section>';
+    if(state.profile)return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><h3>'+esc(state.profile.name)+'</h3><div class="row">'+btn('Order saya','order')+'<button class="btn" id="signOut">Keluar</button></div></div></section>';
+    const field=(id,label,name,type,extra)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+name+'" type="'+type+'" required '+extra+'>';
+    return '<section class="section">'+heading('Akun Zathi')+'<form id="customerLoginForm" class="box stack"><h3>Masuk</h3>'+field('loginEmail','Email','email','email','autocomplete="username"')+field('loginPassword','Password','password','password','autocomplete="current-password"')+'<button type="submit" class="btn primary">Masuk</button></form><form id="registerForm" class="box stack"><h3>Daftar akun baru</h3>'+field('regName','Nama','name','text','maxlength="80"')+field('regEmail','Email','email','email','autocomplete="email"')+field('regPassword','Password (minimal 8 karakter)','password','password','minlength="8" autocomplete="new-password"')+'<button type="submit" class="btn primary">Daftar</button></form></section>';
   }
   function admin(){
     if(!isAdmin())return '<section class="section">'+heading('Login admin')+'<form id="adminLoginForm" class="box stack"><label for="adminEmail">Email</label><input id="adminEmail" name="email" type="email" required autocomplete="username"><label for="adminPassword">Password</label><input id="adminPassword" name="password" type="password" required autocomplete="current-password"><button type="submit" class="btn primary">Masuk</button></form></section>';
@@ -300,7 +349,7 @@
       selectedImage=Number(d.imageIndex);$('detailImage').src=p.images[selectedImage];
       document.querySelectorAll('[data-image-index]').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.imageIndex)===selectedImage)));
     }
-    if(b.id==='signOut'){state.profile=null;persist();render();notify('Profil ditutup.');}
+    if(b.id==='signOut'){customerLogout();render();notify('Kamu sudah keluar.');}
     if(d.new)editForm(null);
     if(d.edit)editForm(d.edit);
     if(d.cancel){editing=null;draftImages=[];render();}
@@ -370,7 +419,7 @@
       if(backend){
         const submit=e.target.querySelector('[type="submit"]');submit.disabled=true;
         try{
-          const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+          const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await customerToken()},body:JSON.stringify({
             address:{name:form.get('name'),line:form.get('address'),region:form.get('region')},
             lines:items.map(x=>({variantId:x.variant?.id,quantity:x.qty}))
           })});
@@ -410,6 +459,7 @@
       try{await loadCatalog();}
       catch{state.products=[];notify('Katalog database belum tersedia.');}
     }
+    await syncCustomer();
     render();
   }
   init();

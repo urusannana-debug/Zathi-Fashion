@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {calculateOrder} from './pricing.js';
 
-export async function placeOrder(pool, input) {
+export async function placeOrder(pool, input, userId) {
   const name = String(input?.address?.name || '').trim();
   const address = String(input?.address?.line || '').trim();
   const region = String(input?.address?.region || '');
@@ -21,8 +21,8 @@ export async function placeOrder(pool, input) {
     const amounts = calculateOrder(input.lines, variants, Number(rate.rows[0].fee));
     const id = 'ZT-' + randomUUID();
     await client.query(
-      'INSERT INTO zathi.orders (id, recipient, address_line, region, subtotal, shipping, total, payment, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-      [id, name, address, region, amounts.subtotal, amounts.shipping, amounts.total, 'demo', 'Baru']
+      'INSERT INTO zathi.orders (id, recipient, address_line, region, subtotal, shipping, total, payment, status, user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [id, name, address, region, amounts.subtotal, amounts.shipping, amounts.total, 'demo', 'Baru', userId]
     );
     for (const item of amounts.items) {
       await client.query(
