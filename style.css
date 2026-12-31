@@ -315,3 +315,13 @@ body[data-page="toko"] .card-info h3,body[data-page="cari"] .card-info h3{font-f
  body[data-page="toko"] .card-info h3,body[data-page="cari"] .card-info h3{font-size:22px}
 }
 
+
+/* Zathi account visual presentation */
+body[data-page="akun"] .box{max-width:680px;padding:clamp(24px,4vw,56px);background:#f8f7f4}
+body[data-page="akun"] #profileForm{display:grid;gap:12px}
+body[data-page="akun"] #profileForm h3{font-family:var(--serif);font-size:36px;font-weight:500;margin-bottom:8px}
+body[data-page="akun"] #profileForm input,
+body[data-page="akun"] #profileForm select{width:100%;min-height:48px;background:#fff;border:1px solid #d1ccc4;border-radius:0}
+body[data-page="akun"] #profileForm .btn{justify-self:start;margin-top:10px;min-width:160px}
+body[data-page="akun"] .notice{font-size:13px;line-height:1.6}
+@media(max-width:700px){body[data-page="akun"] #profileForm .btn{width:100%}}
