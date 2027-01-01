@@ -84,7 +84,17 @@
     session={access:data.access_token,refresh:data.refresh_token,expires:Date.now()+data.expires_in*1000,id:data.user.id,name:data.user.user_metadata?.name||data.user.email};
     localStorage.setItem('zathi-customer-session',JSON.stringify(session));
   }
-  function customerLogout(){session=null;localStorage.removeItem('zathi-customer-session');state.profile=null;state.orders=[];persist();}
+  function useAccountData(owner){
+    const old=state.cartOwner||'';
+    if(old===owner)return;
+    state.saved=state.saved||{};
+    state.saved[old]={cart:state.cart,favorites:state.favorites};
+    const next=state.saved[owner]||(old===''?state.saved['']:{cart:{},favorites:[]});
+    if(old==='')delete state.saved[''];
+    state.cart=next.cart;state.favorites=next.favorites;state.cartOwner=owner;
+    persist();
+  }
+  function customerLogout(){session=null;localStorage.removeItem('zathi-customer-session');state.profile=null;state.orders=[];useAccountData('');persist();}
   async function customerToken(){
     if(!session)return null;
     if(Date.now()>session.expires-60000){
@@ -108,6 +118,7 @@
   async function syncCustomer(){
     myContact={phone:'',address:''};
     const token=await customerToken();
+    useAccountData(session?session.id:'');
     if(!session){state.profile=null;state.orders=[];return;}
     state.profile={name:session.name,role:'customer',key:session.id};
     if(!token)return;
