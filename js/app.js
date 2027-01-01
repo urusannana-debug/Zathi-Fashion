@@ -277,6 +277,11 @@
     document.body.dataset.page=page;
     const pages={beranda:home,koleksi:collections,tentang:story,kontak:contact,cari:shop,toko:shop,order:orders,akun:account,admin,favorit:favorites,keranjang:cart,checkout};
     $('main').innerHTML=page==='produk'?detail(parts[1]):(pages[page]||missing)();
+    if(page==='admin' && $('main').querySelector('.admin-grid, .section .box')){
+      $('main').querySelector('.section')?.insertAdjacentHTML('afterbegin',
+        '<div class="admin-order-preview"><div><p class="overline">Dashboard Admin</p><h2>Rincian pesanan</h2><p>Pratinjau tata letak pesanan pelanggan.</p></div><a class="btn primary" href="/assets/order-detail-preview.html">Lihat pratinjau</a></div>');
+    }
+
     if(pageEditorials[page]){
       const main=$('main');
       main.querySelector('.page-title')?.remove();

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rincian Pesanan | Zathi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f7f4;color:#171715;font:15px/1.6 Arial,sans-serif}header{background:#111;color:#fff;padding:18px clamp(20px,5vw,76px);display:flex;justify-content:space-between;align-items:center}.brand{font:500 34px Georgia,serif;letter-spacing:.14em}.small,.eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase}.wrap{max-width:1400px;margin:auto;padding:clamp(24px,5vw,76px)}h1,h2,h3{font-family:Georgia,serif;font-weight:400;line-height:1.15;margin:0}h1{font-size:clamp(38px,5vw,72px)}h2{font-size:29px}p{margin:0}.intro{border-bottom:1px solid #d1ccc4;padding-bottom:28px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:end;gap:18px}.eyebrow{color:#625f5a;margin-bottom:10px}.badge{border:1px solid #b9b2a8;background:#e8e1d8;padding:6px 14px;font-size:12px;white-space:nowrap}.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:24px;align-items:start}.panel{background:white;border:1px solid #d1ccc4;padding:clamp(20px,2.5vw,36px);margin-bottom:20px}.panel h2{margin-bottom:20px}.item{display:flex;gap:18px;padding:18px 0;border-top:1px solid #e5e1dc;align-items:center}.photo{width:76px;height:96px;background:#e8e1d8;display:grid;place-items:center;color:#625f5a;font:24px Georgia,serif}.item .info{flex:1}.item h3{font-size:22px}.muted{color:#625f5a;font-size:13px}.line{display:flex;justify-content:space-between;gap:16px;margin:10px 0}.total{border-top:1px solid #d1ccc4;padding-top:16px;margin-top:18px;font-weight:bold;font-size:18px}.detail{display:grid;gap:4px;margin-bottom:18px}.detail:last-child{margin-bottom:0}label{font-size:13px}select,button{font:inherit;border:1px solid #171715;padding:10px 14px;background:white;color:#171715}button{background:#111;color:white;cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid #555;outline-offset:3px}.actions{display:grid;gap:10px}.note{padding:14px;background:#e8e1d8;margin-top:16px;font-size:13px}.back{margin-bottom:18px;border:0;padding:0;background:transparent;color:#333;cursor:pointer}.hidden{display:none}@media(max-width:760px){.layout{grid-template-columns:1fr}.intro{align-items:start;flex-direction:column}.photo{width:58px;height:76px}}
+</style>
+</head>
+<body>
+<header><span class="brand">ZATHI</span><span class="small">Dashboard Admin · Demo</span></header>
+<main class="wrap">
+<button class="back" id="back" type="button">← Daftar pesanan contoh</button>
+<div id="list" class="panel hidden"><h2>Daftar pesanan</h2><p class="muted">Data contoh untuk pratinjau.</p><button id="open" type="button">Lihat pesanan ZT-001</button></div>
+<div id="detail">
+<div class="intro"><div><p class="eyebrow">Pesanan pelanggan</p><h1>Rincian pesanan</h1><p class="muted">ZT-001 · 12 Januari 2027</p></div><span class="badge" id="statusBadge">Menunggu diproses</span></div>
+<div class="layout">
+<div>
+<section class="panel"><h2>Produk pesanan</h2>
+<div class="item"><div class="photo" aria-hidden="true">Z</div><div class="info"><h3>Outer Zathi</h3><p class="muted">Hitam · M · 1 × Rp350.000</p></div><strong>Rp350.000</strong></div>
+<div class="item"><div class="photo" aria-hidden="true">Z</div><div class="info"><h3>Celana Zathi</h3><p class="muted">Krem · L · 1 × Rp225.000</p></div><strong>Rp225.000</strong></div>
+</section>
+<section class="panel"><h2>Ringkasan pembayaran</h2><div class="line"><span>Subtotal</span><span>Rp575.000</span></div><div class="line"><span>Ongkir</span><span>Rp20.000</span></div><div class="line total"><span>Total</span><span>Rp595.000</span></div><div class="detail"><span class="muted">Metode pembayaran</span><strong>Transfer bank · Demo</strong></div></section>
+</div>
+<aside>
+<section class="panel"><h2>Data pelanggan</h2><div class="detail"><span class="muted">Nama penerima</span><strong>Pelanggan Contoh</strong></div><div class="detail"><span class="muted">Nomor telepon</span><strong>08•• •••• 1234</strong></div><div class="detail"><span class="muted">Alamat pengiriman</span><strong>Jl. Contoh No. 12</strong><span>Kota Contoh · 12345</span></div></section>
+<section class="panel"><h2>Status pesanan</h2><div class="actions"><label for="status">Status pratinjau</label><select id="status"><option>Menunggu diproses</option><option>Diproses</option><option>Dikirim</option><option>Selesai</option></select><p class="note">Perubahan status hanya berlaku di pratinjau ini.</p></div></section>
+</aside>
+</div></div>
+</main>
+<script>
+document.getElementById('back').onclick=()=>{document.getElementById('detail').classList.add('hidden');document.getElementById('list').classList.remove('hidden')};
+document.getElementById('open').onclick=()=>{document.getElementById('detail').classList.remove('hidden');document.getElementById('list').classList.add('hidden')};
+document.getElementById('status').onchange=e=>document.getElementById('statusBadge').textContent=e.target.value;
+</script>
+</body>
+</html>

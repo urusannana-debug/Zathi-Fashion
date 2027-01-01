@@ -333,3 +333,8 @@ body[data-page="checkout"] .checkout-preview{display:grid;gap:12px;border:1px so
 .checkout-preview .payment-options label{display:flex;align-items:center;gap:10px;border:1px solid #d1ccc4;padding:12px;cursor:pointer}
 .checkout-preview input[type="radio"]{width:auto;min-height:0;accent-color:#111}
 .checkout-preview small{color:#625f5a;line-height:1.5}
+
+.admin-order-preview{display:flex;align-items:center;justify-content:space-between;gap:20px;background:#e8e1d8;border:1px solid #d1ccc4;padding:clamp(20px,3vw,42px);margin-bottom:28px}
+.admin-order-preview h2{font-size:clamp(32px,3vw,48px);margin:6px 0}
+.admin-order-preview p:not(.overline){color:#625f5a}
+@media(max-width:700px){.admin-order-preview{align-items:flex-start;flex-direction:column}}
