@@ -116,7 +116,7 @@
     try{
       const r=await fetch('/api/orders',{headers:{Authorization:'Bearer '+token}});
       if(!r.ok)throw new Error();
-      state.orders=(await r.json()).orders.map(o=>({id:o.id,owner:session.id,date:new Date(o.created_at).toLocaleDateString('id-ID'),status:o.status,total:o.total,items:o.items}));
+      state.orders=(await r.json()).orders.map(o=>({id:o.id,owner:session.id,date:new Date(o.created_at).toLocaleDateString('id-ID'),status:o.status,total:o.total,payment:o.payment,items:o.items}));
       persist();
     }catch{notify('Riwayat order belum bisa dimuat.');}
   }
@@ -218,23 +218,68 @@
     }
     return '<section class="section">'+heading('Keranjang')+(items.length?'<div class="checkout-layout"><div>'+items.map(({p,qty})=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+'</p><div class="row"><button class="btn" data-qty="'+esc(p.id)+'" data-delta="-1">−</button><span>'+qty+'</span><button class="btn" data-qty="'+esc(p.id)+'" data-delta="1">+</button><button class="small" data-remove="'+esc(p.id)+'">Hapus</button></div></div></div>').join('')+'</div><div class="box stack"><h3>Total</h3><p>'+money(total())+'</p>'+btn('Checkout','checkout',true)+'</div></div>':'<p class="empty">Keranjang masih kosong.</p>'+btn('Buka toko','toko',true))+'</section>';
   }
-  function checkoutPreviewFields(){
-    return '<fieldset class="checkout-preview"><legend>Detail tambahan · Pratinjau</legend><label for="shipPhone">Nomor telepon</label><input id="shipPhone" type="tel" placeholder="Contoh: 0812 3456 7890" value="'+esc(myContact.phone||'')+'"><p>Pilihan metode pembayaran</p><div class="payment-options"><label><input type="radio" name="paymentPreview" value="bank" checked> Transfer bank</label><label><input type="radio" name="paymentPreview" value="ewallet"> E-wallet</label><label><input type="radio" name="paymentPreview" value="cod"> COD</label></div><small>Data tambahan dan pilihan ini hanya pratinjau, belum disimpan dalam pesanan.</small></fieldset>';
+  let payMethods=null;
+  async function loadPayments(){
+    try{const r=await fetch('/api/payment');if(!r.ok)throw new Error();payMethods=(await r.json()).methods;}
+    catch{payMethods=null;}
+    render();
   }
+  const payDetail=m=>m.type==='qris'
+    ?'<img src="'+esc(m.image)+'" alt="Kode QRIS '+esc(m.label)+'" style="max-width:260px;width:100%;height:auto">'
+    :'<p><strong>'+esc(m.account_number)+'</strong><br>a.n. '+esc(m.account_name)+'</p>';
+  function paymentFields(){
+    const options=(payMethods||[]).map(m=>({value:String(m.id),title:(m.type==='qris'?'QRIS · ':'Transfer bank · ')+m.label,detail:payDetail(m)})).concat({value:'cod',title:'COD (bayar di tempat)',detail:''});
+    return '<fieldset class="checkout-preview"><legend>Metode pembayaran</legend><div class="payment-options">'+options.map((o,i)=>'<label><input type="radio" name="payment" value="'+esc(o.value)+'" '+(i?'':'checked')+'> '+esc(o.title)+'</label>').join('')+'</div>'+options.map((o,i)=>'<div data-pay-detail="'+esc(o.value)+'" '+(i?'hidden':'')+'>'+o.detail+'</div>').join('')+'</fieldset>';
+  }
+  document.addEventListener('change',e=>{
+    if(e.target.name!=='payment')return;
+    document.querySelectorAll('[data-pay-detail]').forEach(d=>d.hidden=d.dataset.payDetail!==e.target.value);
+  });
   function checkout(){
-    if(!cartItems().length)return cart();
-    if(!state.profile)return '<section class="section">'+heading('Checkout')+'<p class="notice">Masuk atau daftar dulu untuk membuat pesanan.</p>'+btn('Buka akun','akun',true)+'</section>';
-    if(backend){
-      return '<section class="section">'+heading('Checkout','Gunakan alamat contoh untuk pesanan demo.')+'<form id="checkoutForm" class="box stack">'+checkoutPreviewFields()+'<label for="shipName">Nama penerima demo</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="500">'+esc(myContact.address||'')+'</textarea><label for="shipRegion">Wilayah pengiriman</label><select id="shipRegion" name="region" required>'+shippingRates.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.name)+' · '+money(r.fee)+'</option>').join('')+'</select><p>Subtotal <strong>'+money(total())+'</strong></p><p id="shippingTotal"></p><button class="btn primary" type="submit">Buat pesanan demo</button></form></section>';
-    }
-    return '<section class="section">'+heading('Checkout','Simulasi pesanan lokal tanpa pembayaran.')+'<form id="checkoutForm" class="box stack">'+checkoutPreviewFields()+'<label for="shipName">Nama penerima</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="300">'+esc(myContact.address||'')+'</textarea><p>Total <strong>'+money(total())+'</strong></p><button class="btn primary" type="submit">Buat pesanan simulasi</button></form></section>';
+    if(!state.profile||!cartItems().length)return '<section class="section">'+heading('Checkout')+'<p class="notice">Masuk atau daftar dulu untuk membuat pesanan, dan pastikan keranjang tidak kosong.</p>'+btn('Buka akun','akun',true)+'</section>';
+    if(!backend)return '<section class="section">'+heading('Checkout')+'<p class="notice">Checkout sedang tidak tersedia. Muat ulang halaman.</p></section>';
+    return '<section class="section">'+heading('Checkout')+'<form id="checkoutForm" class="box stack"><label for="shipName">Nama penerima</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipPhone">Nomor telepon</label><input id="shipPhone" name="phone" type="tel" required maxlength="20" placeholder="Contoh: 0812 3456 7890" value="'+esc(myContact.phone||'')+'"><label for="shipAddress">Alamat</label><textarea id="shipAddress" name="address" required maxlength="500">'+esc(myContact.address||'')+'</textarea><label for="shipRegion">Wilayah pengiriman</label><select id="shipRegion" name="region" required>'+shippingRates.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.name)+' · '+money(r.fee)+'</option>').join('')+'</select>'+paymentFields()+'<p>Subtotal <strong>'+money(total())+'</strong></p><p id="shippingTotal"></p><button class="btn primary" type="submit">Buat pesanan</button></form></section>';
   }
+  function paymentAdmin(){
+    const input=(id,label,name,extra)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+name+'" '+extra+'>';
+    return '<div class="box stack"><h3>Metode pembayaran</h3>'+(payMethods||[]).map(m=>'<div class="list-row"><div class="grow"><h3>'+(m.type==='qris'?'QRIS':'Transfer bank')+' · '+esc(m.label)+'</h3>'+payDetail(m)+'</div><button type="button" class="btn" data-pay-edit="'+m.id+'">Ubah</button><button type="button" class="btn" data-pay-delete="'+m.id+'">Hapus</button></div>').join('')+'<form id="paymentForm" class="stack"><h3 id="paymentFormTitle">Tambah metode</h3><input type="hidden" name="id" id="payId"><label for="payType">Jenis</label><select id="payType" name="type"><option value="bank">Transfer bank</option><option value="qris">QRIS</option></select>'+input('payLabel','Nama bank atau nama QRIS','label','required maxlength="60"')+input('payNumber','Nomor rekening (untuk transfer bank)','account_number','inputmode="numeric" maxlength="40"')+input('payName','Atas nama (untuk transfer bank)','account_name','maxlength="80"')+input('payImage','Gambar barcode QRIS (maksimal 500 KB)','image','type="file" accept="image/png,image/jpeg"')+'<button type="submit" class="btn primary">Simpan metode</button></form></div>';
+  }
+  async function paymentApi(method,body){
+    const r=await fetch('/api/payment',{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:JSON.stringify(body)});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(data.error||'Gagal menyimpan.');
+  }
+  document.addEventListener('submit',async e=>{
+    if(e.target.id!=='paymentForm')return;
+    e.preventDefault();
+    const f=new FormData(e.target), file=f.get('image'), body=Object.fromEntries(f);
+    delete body.image;
+    try{
+      if(file?.size){
+        if(file.size>500000)throw new Error('Gambar terlalu besar, maksimal 500 KB.');
+        body.image=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>no(new Error('Gambar tidak bisa dibaca.'));reader.readAsDataURL(file);});
+      }
+      await paymentApi('POST',body);await loadPayments();notify('Metode pembayaran disimpan.');
+    }catch(err){notify(err.message);}
+  });
+  document.addEventListener('click',async e=>{
+    const edit=e.target.dataset.payEdit, del=e.target.dataset.payDelete;
+    if(edit){
+      const m=payMethods.find(x=>String(x.id)===edit);
+      $('payId').value=m.id;$('payType').value=m.type;$('payLabel').value=m.label;$('payNumber').value=m.account_number||'';$('payName').value=m.account_name||'';
+      $('paymentFormTitle').textContent='Ubah metode';$('payLabel').focus();
+    }
+    if(del){
+      if(!e.target.dataset.sure){e.target.dataset.sure='1';e.target.textContent='Yakin hapus?';return;}
+      try{await paymentApi('DELETE',{id:del});await loadPayments();notify('Metode dihapus.');}catch(err){notify(err.message);}
+    }
+  });
   function orders(){
     const list=myOrders();
     return '<section class="section">'+heading('Order','Riwayat pesanan akunmu.')+(!state.profile?'<p class="notice">Masuk untuk melihat riwayat pesanan.</p>'+btn('Buka akun','akun',true):list.length?list.map(orderRow).join(''):'<p class="empty">Belum ada pesanan.</p>'+btn('Belanja di toko','toko',true))+'</section>';
   }
   function orderRow(o){
-    return '<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.date)+' · '+esc(o.status)+'</p><p>'+o.items.map(x=>esc(x.name)+' × '+x.qty).join(', ')+'</p><p>'+money(o.total)+'</p></div></div>';
+    return '<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.date)+' · '+esc(o.status)+'</p><p>'+o.items.map(x=>esc(x.name)+' × '+x.qty).join(', ')+'</p><p>'+money(o.total)+(o.payment?' · '+esc(o.payment):'')+'</p></div></div>';
   }
   function account(){
     if(state.profile)return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><h3>'+esc(state.profile.name)+'</h3><div class="row">'+btn('Order saya','order')+(isAdmin()?btn('Dashboard admin','admin',true):'')+'<button class="btn" id="signOut">Keluar</button></div></div><form id="profileDataForm" class="box stack"><h3>Data pengiriman</h3><label for="profilePhone">Nomor telepon</label><input id="profilePhone" name="phone" type="tel" required maxlength="20" autocomplete="tel" value="'+esc(myContact.phone||'')+'"><label for="profileAddress">Alamat</label><textarea id="profileAddress" name="address" required maxlength="300">'+esc(myContact.address||'')+'</textarea><button type="submit" class="btn primary">Simpan</button></form></section>';
@@ -244,7 +289,7 @@
   function admin(){
     if(!isAdmin())return '<section class="section">'+heading('Dashboard admin')+'<p class="notice">Masuk dengan akun admin di halaman akun.</p>'+btn('Buka akun','akun',true)+'</section>';
     if(adminOrders===null){loadAdmin();return '<section class="section">'+heading('Dashboard admin')+'<p>Memuat…</p></section>';}
-    return '<section class="section">'+heading('Dashboard admin')+'<button class="btn" id="adminSignOut">Keluar admin</button>'+(adminError?'<p class="notice">'+esc(adminError)+'</p>':'')+'<div class="box"><h3>Order</h3>'+(adminOrders.length?adminOrders.map(o=>'<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.recipient)+' · '+money(o.total)+'</p></div><select aria-label="Status order" data-server-status="'+esc(o.id)+'">'+['Baru','Diproses','Dikirim','Selesai','Dibatalkan'].map(x=>'<option '+(x===o.status?'selected':'')+'>'+x+'</option>').join('')+'</select></div>').join(''):'<p class="empty">Belum ada order.</p>')+'</div><div class="box"><h3>Produk dan stok</h3>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p></div></div>').join('')+'</div></section>';
+    return '<section class="section">'+heading('Dashboard admin')+'<button class="btn" id="adminSignOut">Keluar admin</button>'+(adminError?'<p class="notice">'+esc(adminError)+'</p>':'')+'<div class="box"><h3>Order</h3>'+(adminOrders.length?adminOrders.map(o=>'<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.recipient)+' · '+esc(o.phone||'-')+' · '+money(o.total)+'</p><p>'+esc(o.address_line)+'</p><p>'+esc(o.payment)+'</p><p>'+o.items.map(x=>esc(x.name)+' × '+x.qty).join(', ')+'</p></div><select aria-label="Status order" data-server-status="'+esc(o.id)+'">'+['Baru','Diproses','Dikirim','Selesai','Dibatalkan'].map(x=>'<option '+(x===o.status?'selected':'')+'>'+x+'</option>').join('')+'</select></div>').join(''):'<p class="empty">Belum ada order.</p>')+'</div>'+paymentAdmin()+'<div class="box"><h3>Produk dan stok</h3>'+state.products.map(p=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+' · Stok '+p.stock+'</p></div></div>').join('')+'</div></section>';
   }
   function imageChoices(){
     return '<div class="thumbs">'+draftImages.map((src,i)=>'<button type="button" data-drop-image="'+i+'" aria-label="Hapus foto '+(i+1)+'"><img src="'+esc(src)+'" alt=""><span class="small">Hapus</span></button>').join('')+'</div>';
@@ -438,14 +483,15 @@
         try{
           const response=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await customerToken()},body:JSON.stringify({
             address:{name:form.get('name'),line:form.get('address'),region:form.get('region')},
+            phone:form.get('phone'),payment:form.get('payment'),
             lines:items.map(x=>({variantId:x.variant?.id,quantity:x.qty}))
           })});
           const result=await response.json();
           if(!response.ok)throw new Error(result.error||'Pesanan gagal dibuat.');
-          state.orders.unshift({id:result.id,owner:state.profile.key,date:new Date().toLocaleDateString('id-ID'),status:result.status,total:result.total,items:result.items.map(x=>({name:x.name,qty:x.quantity}))});
+          state.orders.unshift({id:result.id,owner:state.profile.key,date:new Date().toLocaleDateString('id-ID'),status:result.status,total:result.total,payment:result.payment,items:result.items.map(x=>({name:x.name,qty:x.quantity}))});
           state.cart={};await persist();
           try{await loadCatalog();}catch{}
-          notify('Pesanan demo tercatat.');go('order');
+          notify('Pesanan tercatat.');go('order');
         }catch(error){notify(error.message||'Pesanan gagal dibuat.');submit.disabled=false;}
         return;
       }
@@ -480,4 +526,5 @@
     render();
   }
   init();
+  loadPayments();
 })();

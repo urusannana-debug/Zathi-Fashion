@@ -18,7 +18,10 @@ export default async function admin(req, res) {
     if (!check.rowCount) return res.status(403).json({error:'Akun ini bukan admin.'});
 
     if (req.method === 'GET') {
-      const orders = await pool.query('SELECT id, recipient, total, status, created_at FROM zathi.orders ORDER BY created_at DESC LIMIT 100');
+      const orders = await pool.query(`SELECT o.id, o.recipient, o.phone, o.address_line, o.payment, o.total, o.status,
+         COALESCE(json_agg(json_build_object('name', i.name, 'qty', i.quantity)) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
+         FROM zathi.orders o LEFT JOIN zathi.order_items i ON i.order_id = o.id
+         GROUP BY o.id ORDER BY o.created_at DESC LIMIT 100`);
       return res.status(200).json({orders:orders.rows});
     }
     if (req.method === 'PATCH') {

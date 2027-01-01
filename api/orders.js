@@ -11,7 +11,7 @@ export default async function orders(req, res) {
     const user = await getUser(req);
     if (!user) return res.status(401).json({error:'Silakan login dulu.'});
     const result = await pool.query(
-      `SELECT o.id, o.total, o.status, o.created_at,
+      `SELECT o.id, o.total, o.status, o.payment, o.created_at,
          COALESCE(json_agg(json_build_object('name', i.name, 'qty', i.quantity)) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
        FROM zathi.orders o LEFT JOIN zathi.order_items i ON i.order_id = o.id
        WHERE o.user_id = $1 GROUP BY o.id ORDER BY o.created_at DESC LIMIT 100`,

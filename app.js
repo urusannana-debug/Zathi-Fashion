@@ -6,11 +6,13 @@ import checkout from './api/checkout.js';
 import orders from './api/orders.js';
 import profile from './api/profile.js';
 import admin from './api/admin.js';
+import payment from './api/payment.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 let pool = null;
 if (process.env.DATABASE_URL) pool = createPool();
+app.all('/api/payment', express.json({limit:'1mb'}), payment);
 app.use(express.json({limit:'32kb'}));
 app.all('/api/admin', admin);
 app.get('/api/catalog', async (_req, res) => {
