@@ -93,11 +93,26 @@
     }
     return session.access;
   }
+  let myContact={phone:'',address:''};
+  document.addEventListener('submit',async e=>{
+    if(e.target.id!=='profileDataForm')return;
+    e.preventDefault();
+    const f=new FormData(e.target);
+    try{
+      const r=await fetch('/api/profile',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await customerToken()},body:JSON.stringify({phone:f.get('phone'),address:f.get('address')})});
+      const data=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(data.error||'Data belum tersimpan.');
+      myContact=data;render();notify('Data tersimpan.');
+    }catch(err){notify(err.message);}
+  });
   async function syncCustomer(){
+    myContact={phone:'',address:''};
     const token=await customerToken();
     if(!session){state.profile=null;state.orders=[];return;}
     state.profile={name:session.name,role:'customer',key:session.id};
     if(!token)return;
+    const c=await fetch('/api/profile',{headers:{Authorization:'Bearer '+token}}).catch(()=>null);
+    if(c?.ok)myContact=await c.json();
     try{
       const r=await fetch('/api/orders',{headers:{Authorization:'Bearer '+token}});
       if(!r.ok)throw new Error();
@@ -203,16 +218,13 @@
     }
     return '<section class="section">'+heading('Keranjang')+(items.length?'<div class="checkout-layout"><div>'+items.map(({p,qty})=>'<div class="list-row"><img src="'+esc(p.images[0])+'" alt=""><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+money(p.price)+'</p><div class="row"><button class="btn" data-qty="'+esc(p.id)+'" data-delta="-1">−</button><span>'+qty+'</span><button class="btn" data-qty="'+esc(p.id)+'" data-delta="1">+</button><button class="small" data-remove="'+esc(p.id)+'">Hapus</button></div></div></div>').join('')+'</div><div class="box stack"><h3>Total</h3><p>'+money(total())+'</p>'+btn('Checkout','checkout',true)+'</div></div>':'<p class="empty">Keranjang masih kosong.</p>'+btn('Buka toko','toko',true))+'</section>';
   }
-  function checkoutPreviewFields(){
-    return '<fieldset class="checkout-preview"><legend>Detail tambahan · Pratinjau</legend><label for="shipPhone">Nomor telepon</label><input id="shipPhone" type="tel" placeholder="Contoh: 0812 3456 7890"><p>Pilihan metode pembayaran</p><div class="payment-options"><label><input type="radio" name="paymentPreview" value="bank" checked> Transfer bank</label><label><input type="radio" name="paymentPreview" value="ewallet"> E-wallet</label><label><input type="radio" name="paymentPreview" value="cod"> COD</label></div><small>Data tambahan dan pilihan ini hanya pratinjau, belum disimpan dalam pesanan.</small></fieldset>';
-  }
   function checkout(){
     if(!cartItems().length)return cart();
     if(!state.profile)return '<section class="section">'+heading('Checkout')+'<p class="notice">Masuk atau daftar dulu untuk membuat pesanan.</p>'+btn('Buka akun','akun',true)+'</section>';
     if(backend){
-      return '<section class="section">'+heading('Checkout','Gunakan alamat contoh untuk pesanan demo.')+'<form id="checkoutForm" class="box stack">'+checkoutPreviewFields()+'<label for="shipName">Nama penerima demo</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="500"></textarea><label for="shipRegion">Wilayah pengiriman</label><select id="shipRegion" name="region" required>'+shippingRates.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.name)+' · '+money(r.fee)+'</option>').join('')+'</select><p>Subtotal <strong>'+money(total())+'</strong></p><p id="shippingTotal"></p><button class="btn primary" type="submit">Buat pesanan demo</button></form></section>';
+      return '<section class="section">'+heading('Checkout','Gunakan alamat contoh untuk pesanan demo.')+'<form id="checkoutForm" class="box stack"><label for="shipName">Nama penerima demo</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="500">'+esc(myContact.address||'')+'</textarea><label for="shipRegion">Wilayah pengiriman</label><select id="shipRegion" name="region" required>'+shippingRates.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.name)+' · '+money(r.fee)+'</option>').join('')+'</select><p>Subtotal <strong>'+money(total())+'</strong></p><p id="shippingTotal"></p><button class="btn primary" type="submit">Buat pesanan demo</button></form></section>';
     }
-    return '<section class="section">'+heading('Checkout','Simulasi pesanan lokal tanpa pembayaran.')+'<form id="checkoutForm" class="box stack">'+checkoutPreviewFields()+'<label for="shipName">Nama penerima</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="300"></textarea><p>Total <strong>'+money(total())+'</strong></p><button class="btn primary" type="submit">Buat pesanan simulasi</button></form></section>';
+    return '<section class="section">'+heading('Checkout','Simulasi pesanan lokal tanpa pembayaran.')+'<form id="checkoutForm" class="box stack"><label for="shipName">Nama penerima</label><input id="shipName" name="name" required maxlength="100" value="'+esc(state.profile.name)+'"><label for="shipAddress">Alamat contoh</label><textarea id="shipAddress" name="address" required maxlength="300">'+esc(myContact.address||'')+'</textarea><p>Total <strong>'+money(total())+'</strong></p><button class="btn primary" type="submit">Buat pesanan simulasi</button></form></section>';
   }
   function orders(){
     const list=myOrders();
@@ -222,7 +234,7 @@
     return '<div class="list-row"><div class="grow"><h3>'+esc(o.id)+'</h3><p>'+esc(o.date)+' · '+esc(o.status)+'</p><p>'+o.items.map(x=>esc(x.name)+' × '+x.qty).join(', ')+'</p><p>'+money(o.total)+'</p></div></div>';
   }
   function account(){
-    if(state.profile)return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><h3>'+esc(state.profile.name)+'</h3><div class="row">'+btn('Order saya','order')+(isAdmin()?btn('Dashboard admin','admin',true):'')+'<button class="btn" id="signOut">Keluar</button></div></div></section>';
+    if(state.profile)return '<section class="section">'+heading('Akun Zathi')+'<div class="box stack"><h3>'+esc(state.profile.name)+'</h3><div class="row">'+btn('Order saya','order')+(isAdmin()?btn('Dashboard admin','admin',true):'')+'<button class="btn" id="signOut">Keluar</button></div></div><form id="profileDataForm" class="box stack"><h3>Data pengiriman</h3><label for="profilePhone">Nomor telepon</label><input id="profilePhone" name="phone" type="tel" required maxlength="20" autocomplete="tel" value="'+esc(myContact.phone||'')+'"><label for="profileAddress">Alamat</label><textarea id="profileAddress" name="address" required maxlength="300">'+esc(myContact.address||'')+'</textarea><button type="submit" class="btn primary">Simpan</button></form></section>';
     const field=(id,label,name,type,extra)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+name+'" type="'+type+'" required '+extra+'>';
     return '<section class="section">'+heading('Akun Zathi')+'<form id="customerLoginForm" class="box stack"><h3>Masuk</h3>'+field('loginEmail','Email','email','email','autocomplete="username"')+field('loginPassword','Password','password','password','autocomplete="current-password"')+'<button type="submit" class="btn primary">Masuk</button></form><form id="registerForm" class="box stack"><h3>Daftar akun baru</h3>'+field('regName','Nama','name','text','maxlength="80"')+field('regEmail','Email','email','email','autocomplete="email"')+field('regPassword','Password (minimal 8 karakter)','password','password','minlength="8" autocomplete="new-password"')+'<button type="submit" class="btn primary">Daftar</button></form></section>';
   }
@@ -277,11 +289,6 @@
     document.body.dataset.page=page;
     const pages={beranda:home,koleksi:collections,tentang:story,kontak:contact,cari:shop,toko:shop,order:orders,akun:account,admin,favorit:favorites,keranjang:cart,checkout};
     $('main').innerHTML=page==='produk'?detail(parts[1]):(pages[page]||missing)();
-    if(page==='admin' && $('main').querySelector('.admin-grid, .section .box')){
-      $('main').querySelector('.section')?.insertAdjacentHTML('afterbegin',
-        '<div class="admin-order-preview"><div><p class="overline">Dashboard Admin</p><h2>Rincian pesanan</h2><p>Pratinjau tata letak pesanan pelanggan.</p></div><a class="btn primary" href="/assets/order-detail-preview.html">Lihat pratinjau</a></div>');
-    }
-
     if(pageEditorials[page]){
       const main=$('main');
       main.querySelector('.page-title')?.remove();
