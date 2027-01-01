@@ -242,7 +242,7 @@
   }
   function paymentAdmin(){
     const input=(id,label,name,extra)=>'<label for="'+id+'">'+label+'</label><input id="'+id+'" name="'+name+'" '+extra+'>';
-    return '<div class="box stack"><h3>Metode pembayaran</h3>'+(payMethods||[]).map(m=>'<div class="list-row"><div class="grow"><h3>'+(m.type==='qris'?'QRIS':'Transfer bank')+' · '+esc(m.label)+'</h3>'+payDetail(m)+'</div><button type="button" class="btn" data-pay-edit="'+m.id+'">Ubah</button><button type="button" class="btn" data-pay-delete="'+m.id+'">Hapus</button></div>').join('')+'<form id="paymentForm" class="stack"><h3 id="paymentFormTitle">Tambah metode</h3><input type="hidden" name="id" id="payId"><label for="payType">Jenis</label><select id="payType" name="type"><option value="bank">Transfer bank</option><option value="qris">QRIS</option></select>'+input('payLabel','Nama bank atau nama QRIS','label','required maxlength="60"')+input('payNumber','Nomor rekening (untuk transfer bank)','account_number','inputmode="numeric" maxlength="40"')+input('payName','Atas nama (untuk transfer bank)','account_name','maxlength="80"')+input('payImage','Gambar barcode QRIS (maksimal 500 KB)','image','type="file" accept="image/png,image/jpeg"')+'<button type="submit" class="btn primary">Simpan metode</button></form></div>';
+    return '<div class="box stack"><h3>Metode pembayaran</h3>'+(payMethods||[]).map(m=>'<div class="list-row"><div class="grow"><h3>'+(m.type==='qris'?'QRIS':'Transfer bank')+' · '+esc(m.label)+'</h3>'+payDetail(m)+'</div><button type="button" class="btn" data-pay-edit="'+m.id+'">Ubah</button><button type="button" class="btn" data-pay-delete="'+m.id+'">Hapus</button></div>').join('')+'<form id="paymentForm" class="stack"><h3 id="paymentFormTitle">Tambah metode</h3><input type="hidden" name="pay_id" id="payId"><label for="payType">Jenis</label><select id="payType" name="type"><option value="bank">Transfer bank</option><option value="qris">QRIS</option></select>'+input('payLabel','Nama bank atau nama QRIS','label','required maxlength="60"')+input('payNumber','Nomor rekening (untuk transfer bank)','account_number','inputmode="numeric" maxlength="40"')+input('payName','Atas nama (untuk transfer bank)','account_name','maxlength="80"')+input('payImage','Gambar barcode QRIS (maksimal 500 KB)','image','type="file" accept="image/png,image/jpeg"')+'<button type="submit" class="btn primary">Simpan metode</button></form></div>';
   }
   async function paymentApi(method,body){
     const r=await fetch('/api/payment',{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:JSON.stringify(body)});
@@ -253,7 +253,7 @@
     if(e.target.id!=='paymentForm')return;
     e.preventDefault();
     const f=new FormData(e.target), file=f.get('image'), body=Object.fromEntries(f);
-    delete body.image;
+    delete body.image;body.id=body.pay_id;delete body.pay_id;
     try{
       if(file?.size){
         if(file.size>500000)throw new Error('Gambar terlalu besar, maksimal 500 KB.');
